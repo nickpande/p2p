@@ -1,0 +1,27 @@
+app = "p2p-compute-platform"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  P2P_PORT = "8080"
+  P2P_HOST = "0.0.0.0"
+  P2P_CORS_ORIGINS_CSV = "*"
+  P2P_DATABASE_URL = "sqlite+aiosqlite:////data/p2p_phase1.db"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+[mounts]
+  source = "p2p_data"
+  destination = "/data"
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory_mb = 512

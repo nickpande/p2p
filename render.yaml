@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: p2p-compute-platform
+    env: docker
+    plan: free
+    region: oregon
+    dockerfilePath: Dockerfile
+    envVars:
+      - key: P2P_PORT
+        value: 10000
+      - key: P2P_HOST
+        value: 0.0.0.0
+      - key: P2P_ADMIN_SECRET
+        generateValue: true
+      - key: P2P_API_KEYS
+        generateValue: true
+      - key: P2P_DATABASE_URL
+        value: sqlite+aiosqlite:///p2p_phase1.db
+      - key: P2P_CORS_ORIGINS_CSV
+        value: "*"

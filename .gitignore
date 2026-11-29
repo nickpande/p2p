@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.pytest_cache/
+.coverage
+htmlcov/
+*.sqlite3
+*.db
+*.log
+
+# Node / Frontend
+node_modules/
+.npm
+web/ops-console/dist/
+web/ops-console/node_modules/
+playwright-report/
+test-results/
+
+# Environment / local state
+.env
+.env.local
+.DS_Store
+.agent_home*/
+agent_home*/
