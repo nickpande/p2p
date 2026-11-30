@@ -13,7 +13,7 @@ interface AddProviderDialogProps {
 }
 
 export function AddProviderDialog({ open, onClose }: AddProviderDialogProps) {
-  const { client } = useApi();
+  const { client, creds } = useApi();
   const qc = useQueryClient();
   const [form, setForm] = useState({ name: "", region: "ap-south", contact: "", notes: "" });
   const [result, setResult] = useState<CreateProviderResponse | null>(null);
@@ -52,12 +52,14 @@ export function AddProviderDialog({ open, onClose }: AddProviderDialogProps) {
     }
   }
 
+  const baseUrl = creds.baseUrl || (typeof window !== "undefined" ? window.location.origin : "https://p2p-compute-platform.onrender.com");
+
   const linuxCmd = result
-    ? `# 1. Install\nbash <(curl -sSf https://your-platform.com/install.sh)\n\n# 2. Link\np2p-agent link --server https://your-platform.com --code ${result.one_time_code}\n\n# 3. Set limits\np2p-agent limits --cpu-pct 50 --ram-mb 4096 --gpu-pct 50 --vram-mb 4096\n\n# 4. Run\np2p-agent run`
+    ? `# 1. Install\ncurl -fsSL ${baseUrl}/install/linux.sh | bash\n\n# 2. Link\np2p-agent link --server ${baseUrl} --code ${result.one_time_code}\n\n# 3. Set limits\np2p-agent limits --cpu-pct 50 --ram-mb 4096 --gpu-pct 50 --vram-mb 4096\n\n# 4. Run\np2p-agent run`
     : "";
 
   const winCmd = result
-    ? `# 1. Install (PowerShell)\nirm https://your-platform.com/install.ps1 | iex\n\n# 2. Link\np2p-agent link --server https://your-platform.com --code ${result.one_time_code}\n\n# 3. Set limits\np2p-agent limits --cpu-pct 50 --ram-mb 4096\n\n# 4. Run\np2p-agent run`
+    ? `# 1. Install (PowerShell)\niwr -useb ${baseUrl}/install/windows.ps1 | iex\n\n# 2. Link\np2p-agent link --server ${baseUrl} --code ${result.one_time_code}\n\n# 3. Set limits\np2p-agent limits --cpu-pct 50 --ram-mb 4096\n\n# 4. Run\np2p-agent run`
     : "";
 
   return (

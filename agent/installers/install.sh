@@ -4,7 +4,7 @@ set -euo pipefail
 # Phase 1 One-Step Installer for Linux Provider Machines
 INSTALL_DIR="${P2P_INSTALL_DIR:-$HOME/.local/share/p2p-ai-compute}"
 BIN_DIR="${P2P_BIN_DIR:-$HOME/.local/bin}"
-REPO_URL="${P2P_REPO_URL:-}"
+REPO_URL="${P2P_REPO_URL:-https://github.com/nickpande/p2p.git}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
