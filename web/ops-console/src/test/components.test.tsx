@@ -17,6 +17,10 @@ function makeCtx(overrides: Partial<ApiClient> = {}) {
   return {
     creds: stubCreds,
     connected: true as boolean | null,
+    user: null,
+    userLoading: false,
+    setUser: vi.fn(),
+    refreshUser: vi.fn().mockResolvedValue(undefined),
     setCreds: vi.fn(),
     refresh: vi.fn(),
     client: {

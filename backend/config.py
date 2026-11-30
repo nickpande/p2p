@@ -13,6 +13,15 @@ class BackendSettings(BaseSettings):
     admin_secret: str = "dev-admin-secret"
     api_keys_csv: str = "user-key-1"
     cors_origins_csv: str = "http://localhost:5173,http://127.0.0.1:5173"
+    public_base_url: str = ""
+
+    # Self-onboarding & device protections
+    require_provider_approval: bool = False
+    max_devices_per_account: int = 3
+    max_active_link_codes_per_account: int = 3
+    session_lifetime_days: int = 30
+    rate_limit_auth_window_s: int = 60
+    rate_limit_auth_max_requests: int = 15
 
     min_agent_version: str = "0.1.0"
     heartbeat_interval_s: int = 3

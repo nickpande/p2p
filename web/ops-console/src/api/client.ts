@@ -22,11 +22,20 @@ export interface Credentials {
 const LS_URL_KEY = "p2p_base_url";
 const LS_KEY_KEY = "p2p_api_key";
 const SS_SECRET_KEY = "p2p_admin_secret";
+const SS_CSRF_KEY = "p2p_csrf_token";
 
 export function saveCredentials(creds: Credentials): void {
   localStorage.setItem(LS_URL_KEY, creds.baseUrl);
   localStorage.setItem(LS_KEY_KEY, creds.apiKey);
   sessionStorage.setItem(SS_SECRET_KEY, creds.adminSecret);
+}
+
+export function saveCsrfToken(token: string): void {
+  sessionStorage.setItem(SS_CSRF_KEY, token);
+}
+
+export function loadCsrfToken(): string {
+  return sessionStorage.getItem(SS_CSRF_KEY) ?? "";
 }
 
 export function loadCredentials(): Credentials {
@@ -53,6 +62,7 @@ export function clearCredentials(): void {
   localStorage.removeItem(LS_URL_KEY);
   localStorage.removeItem(LS_KEY_KEY);
   sessionStorage.removeItem(SS_SECRET_KEY);
+  sessionStorage.removeItem(SS_CSRF_KEY);
 }
 
 // ---- Types ---------------------------------------------------------------
@@ -207,6 +217,96 @@ export interface LinkCodeResponse {
   expires_at: string;
 }
 
+// Provider Self-Onboarding & Auth Types
+export interface UserAccount {
+  id: string;
+  email: string;
+  status: "active" | "pending" | "rejected";
+  created_at: string;
+  csrf_token: string;
+}
+
+export interface DeviceListItem {
+  id: string;
+  name: string;
+  os_target?: string | null;
+  online: boolean;
+  paused: boolean;
+  hardware_fingerprint?: string | null;
+  last_heartbeat_at?: string | null;
+  agent_version?: string | null;
+  benchmark_tps: number;
+  active_jobs: number;
+  is_linked: boolean;
+  created_at: string;
+}
+
+export interface RecentJobItem {
+  job_id: string;
+  tokens: number;
+  tokens_per_sec?: number | null;
+  status: string;
+  duration_ms?: number | null;
+}
+
+export interface DeviceDetail {
+  id: string;
+  name: string;
+  os_target?: string | null;
+  online: boolean;
+  paused: boolean;
+  hardware_fingerprint?: string | null;
+  last_heartbeat_at?: string | null;
+  agent_version?: string | null;
+  hardware?: HardwareSpec | null;
+  limits: CapacityLimits;
+  recent_jobs: RecentJobItem[];
+  created_at: string;
+  is_linked: boolean;
+}
+
+export interface DeviceCreateResponse {
+  id: string;
+  name: string;
+  os_target: string;
+  one_time_code: string;
+  code_expires_at: string;
+  install_command: string;
+  install_script_sha256: string;
+  server_url: string;
+}
+
+export interface LinkCodeRegenerateResponse {
+  one_time_code: string;
+  code_expires_at: string;
+  install_command: string;
+  install_script_sha256: string;
+  server_url: string;
+}
+
+export interface ModelRequirementItem {
+  id: string;
+  display_name: string;
+  min_ram_mb: number;
+  min_vram_mb: number;
+  tier: string;
+}
+
+export interface OnboardingOsContent {
+  os: string;
+  supported: boolean;
+  status_badge?: string | null;
+  headline: string;
+  requirements_checklist: string[];
+  troubleshooting_tips: string[];
+  security_notice: string;
+  catalog_models: ModelRequirementItem[];
+  doctor_command: string;
+  install_command_template: string;
+  script_url: string;
+  script_sha256: string;
+}
+
 // ---- Client factory -------------------------------------------------------
 class ApiError extends Error {
   constructor(
@@ -224,15 +324,20 @@ function buildClient(creds: Credentials) {
   async function req<T>(
     method: string,
     path: string,
-    opts: { admin?: boolean; user?: boolean; body?: unknown } = {}
+    opts: { admin?: boolean; user?: boolean; body?: unknown; csrf?: boolean } = {}
   ): Promise<T> {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (opts.admin) headers["X-Admin-Secret"] = creds.adminSecret;
     if (opts.user) headers["Authorization"] = `Bearer ${creds.apiKey}`;
+    if (opts.csrf) {
+      const token = loadCsrfToken();
+      if (token) headers["x-csrf-token"] = token;
+    }
 
     const res = await fetch(`${base}${path}`, {
       method,
       headers,
+      credentials: "include",
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });
     if (!res.ok) {
@@ -252,7 +357,7 @@ function buildClient(creds: Credentials) {
     // Health
     healthz: () => req<{ status: string; phase: string }>("GET", "/healthz"),
 
-    // Providers
+    // Providers (Admin)
     listProviders: () =>
       req<{ providers: Provider[] }>("GET", "/admin/providers", { admin: true }),
     getProvider: (id: string) =>
@@ -270,6 +375,17 @@ function buildClient(creds: Credentials) {
     issueLinkCode: (id: string) =>
       req<LinkCodeResponse>("POST", `/admin/providers/${id}/link-code`, { admin: true }),
 
+    listPendingAccounts: () =>
+      req<{ accounts: { id: string; email: string; status: string; created_at?: string }[] }>(
+        "GET",
+        "/admin/accounts/pending",
+        { admin: true }
+      ),
+    approveAccount: (id: string) =>
+      req<{ status: string }>("POST", `/admin/accounts/${id}/approve`, { admin: true }),
+    rejectAccount: (id: string) =>
+      req<{ status: string }>("POST", `/admin/accounts/${id}/reject`, { admin: true }),
+
     // Jobs
     listJobs: (limit = 50, providerId?: string) => {
       const qs = new URLSearchParams({ limit: String(limit) });
@@ -284,7 +400,7 @@ function buildClient(creds: Credentials) {
     // Models
     listModels: () => req<{ data: Model[] }>("GET", "/v1/models", { user: true }),
 
-    // Streaming chat — returns the raw Response so caller handles SSE
+    // Streaming chat
     chatCompletionStream: (payload: {
       model: string;
       messages: { role: string; content: string }[];
@@ -304,6 +420,47 @@ function buildClient(creds: Credentials) {
         body: JSON.stringify({ ...payload, messages, stream: true }),
       });
     },
+
+    // Provider Auth Routes
+    signup: async (email: string, password: string): Promise<UserAccount> => {
+      const res = await req<UserAccount>("POST", "/api/v1/auth/signup", { body: { email, password } });
+      if (res.csrf_token) saveCsrfToken(res.csrf_token);
+      return res;
+    },
+    login: async (email: string, password: string): Promise<UserAccount> => {
+      const res = await req<UserAccount>("POST", "/api/v1/auth/login", { body: { email, password } });
+      if (res.csrf_token) saveCsrfToken(res.csrf_token);
+      return res;
+    },
+    logout: async (): Promise<void> => {
+      await req<{ status: string }>("POST", "/api/v1/auth/logout", { csrf: true });
+      clearCredentials();
+    },
+    me: async (): Promise<UserAccount> => {
+      const res = await req<UserAccount>("GET", "/api/v1/auth/me");
+      if (res.csrf_token) saveCsrfToken(res.csrf_token);
+      return res;
+    },
+
+    // Provider Device Routes
+    getOnboardingContent: (os: string) =>
+      req<OnboardingOsContent>("GET", `/api/v1/provider/onboarding/${os}`),
+    listDevices: () =>
+      req<DeviceListItem[]>("GET", "/api/v1/provider/devices"),
+    createDevice: (payload: { os: string; nickname?: string }) =>
+      req<DeviceCreateResponse>("POST", "/api/v1/provider/devices", { body: payload, csrf: true }),
+    getDevice: (id: string) =>
+      req<DeviceDetail>("GET", `/api/v1/provider/devices/${id}`),
+    regenerateDeviceCode: (id: string) =>
+      req<LinkCodeRegenerateResponse>("POST", `/api/v1/provider/devices/${id}/link-code`, { csrf: true }),
+    updateDeviceLimits: (id: string, limits: Partial<CapacityLimits>) =>
+      req<{ status: string }>("PATCH", `/api/v1/provider/devices/${id}/limits`, { body: limits, csrf: true }),
+    pauseDevice: (id: string) =>
+      req<{ paused: boolean }>("POST", `/api/v1/provider/devices/${id}/pause`, { csrf: true }),
+    resumeDevice: (id: string) =>
+      req<{ paused: boolean }>("POST", `/api/v1/provider/devices/${id}/resume`, { csrf: true }),
+    deleteDevice: (id: string) =>
+      req<{ status: string }>("DELETE", `/api/v1/provider/devices/${id}`, { csrf: true }),
   };
 }
 

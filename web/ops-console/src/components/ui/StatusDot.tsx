@@ -1,6 +1,6 @@
 interface StatusDotProps {
   status: "online" | "offline" | "paused" | "checking";
-  label?: boolean;
+  label?: boolean | string;
 }
 
 const config = {
@@ -16,7 +16,9 @@ export function StatusDot({ status, label = true }: StatusDotProps) {
     <span className="inline-flex items-center gap-1.5">
       <span className={`inline-block w-2 h-2 rounded-full flex-shrink-0 ${c.dot}`} aria-hidden="true" />
       {label && (
-        <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">{c.text}</span>
+        <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+          {typeof label === "string" ? label : c.text}
+        </span>
       )}
       <span className="sr-only">{c.text}</span>
     </span>

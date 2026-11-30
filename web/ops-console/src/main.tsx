@@ -1,14 +1,17 @@
 import React, { useState } from "react";
 import ReactDOM from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ApiProvider } from "./api/context";
+import { ApiProvider, useApi } from "./api/context";
 import { ThemeProvider } from "./lib/theme";
-import { Layout } from "./components/Layout";
+import { Layout, RoleMode } from "./components/Layout";
 import { OverviewPage } from "./components/overview/OverviewPage";
 import { ProvidersPage } from "./components/providers/ProvidersPage";
 import { PlaygroundPage } from "./components/playground/PlaygroundPage";
 import { ReportPage } from "./components/report/ReportPage";
 import { SettingsPage } from "./components/settings/SettingsPage";
+import { ProviderAuthPage } from "./components/provider/ProviderAuthPage";
+import { ProviderDevicesPage } from "./components/provider/ProviderDevicesPage";
+import { AddDeviceWizard } from "./components/provider/AddDeviceWizard";
 import "./index.css";
 
 const qc = new QueryClient({
@@ -20,12 +23,23 @@ const qc = new QueryClient({
   },
 });
 
-type Page = "overview" | "providers" | "playground" | "report" | "settings";
-
 function App() {
-  const [page, setPage] = useState<Page>("overview");
+  const { user, userLoading } = useApi();
 
-  const content: Record<Page, React.ReactNode> = {
+  // Route state
+  const [role, setRole] = useState<RoleMode>(() => {
+    // If user is accessing from /provider path, default to provider
+    if (typeof window !== "undefined" && window.location.pathname.startsWith("/provider")) {
+      return "provider";
+    }
+    return "admin";
+  });
+
+  const [adminPage, setAdminPage] = useState<string>("overview");
+  const [providerPage, setProviderPage] = useState<string>("devices");
+
+  // Admin content mapping
+  const adminContent: Record<string, React.ReactNode> = {
     overview: <OverviewPage />,
     providers: <ProvidersPage />,
     playground: <PlaygroundPage />,
@@ -33,9 +47,61 @@ function App() {
     settings: <SettingsPage />,
   };
 
+  // Provider View Router
+  let providerContent: React.ReactNode;
+  if (!user && !userLoading) {
+    providerContent = (
+      <ProviderAuthPage
+        onSuccess={() => setProviderPage("devices")}
+        onGoToOps={() => setRole("admin")}
+      />
+    );
+  } else if (user?.status === "pending") {
+    providerContent = (
+      <div className="max-w-md mx-auto my-16 p-8 text-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl space-y-4">
+        <div className="w-12 h-12 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center mx-auto text-xl font-bold">
+          ⏳
+        </div>
+        <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+          Account Pending Approval
+        </h2>
+        <p className="text-xs text-zinc-500">
+          Your provider account ({user.email}) has been created and is waiting for operator review.
+          Once approved, you will be able to onboard your compute devices.
+        </p>
+      </div>
+    );
+  } else if (providerPage === "add-device") {
+    providerContent = (
+      <AddDeviceWizard
+        onDone={() => setProviderPage("devices")}
+        onCancel={() => setProviderPage("devices")}
+      />
+    );
+  } else {
+    providerContent = (
+      <ProviderDevicesPage onAddDevice={() => setProviderPage("add-device")} />
+    );
+  }
+
+  // If in provider mode without user session, render standalone auth without shell
+  if (role === "provider" && !user && !userLoading) {
+    return (
+      <ProviderAuthPage
+        onSuccess={() => setProviderPage("devices")}
+        onGoToOps={() => setRole("admin")}
+      />
+    );
+  }
+
   return (
-    <Layout page={page} onNavigate={setPage}>
-      {content[page]}
+    <Layout
+      role={role}
+      page={role === "admin" ? adminPage : providerPage}
+      onNavigate={(p) => (role === "admin" ? setAdminPage(p) : setProviderPage(p))}
+      onSwitchRole={(r) => setRole(r)}
+    >
+      {role === "admin" ? adminContent[adminPage] : providerContent}
     </Layout>
   );
 }

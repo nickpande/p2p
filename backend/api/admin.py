@@ -12,7 +12,7 @@ from sqlalchemy import desc, select
 from backend.api.auth import generate_one_time_code, get_db, get_settings, hash_token, require_admin
 from backend.config import BackendSettings
 from backend.coordinator.engine import Coordinator
-from backend.db import Database, JobRecord, LinkCodeRecord, ProviderRecord
+from backend.db import AccountRecord, Database, JobRecord, LinkCodeRecord, ProviderRecord
 from backend.metrics.reporter import build_phase1_report
 
 
@@ -96,57 +96,66 @@ async def issue_link_code(
     return await _issue_code(db, provider_id)
 
 
-def _safe_json_obj(raw: str | None) -> dict[str, Any] | None:
-    if not raw or raw == "{}":
-        return None
-    try:
-        parsed = json.loads(raw)
-        return parsed if isinstance(parsed, dict) and parsed else None
-    except Exception:
-        return None
+def _serialize_provider(row: ProviderRecord, live_state: dict[str, Any] | None = None) -> dict[str, Any]:
+    online = live_state["online"] if live_state is not None else row.online
+    paused = live_state["paused"] if live_state is not None else row.paused
+    agent_version = live_state.get("agent_version") if live_state is not None else row.agent_version
+    tps = live_state.get("benchmark_tps", 0.0) if live_state is not None else 0.0
+    active_jobs = 1 if (live_state and live_state.get("active_job_id")) else 0
 
+    hw = {}
+    if live_state is not None and live_state.get("hardware"):
+        hw = live_state["hardware"]
+    elif row.hardware_json and row.hardware_json != "{}":
+        try:
+            hw = json.loads(row.hardware_json)
+        except Exception:
+            hw = {}
 
-def _serialize_provider(r: ProviderRecord, live_info: dict[str, Any] | None) -> dict[str, Any]:
-    hardware = live_info["hardware"] if live_info else _safe_json_obj(r.hardware_json)
-    limits = live_info["limits"] if live_info else _safe_json_obj(r.limits_json)
-    benchmark_tps = (
-        live_info["benchmark_tps"]
-        if live_info
-        else float((hardware or {}).get("benchmark_tps", 0.0))
-    )
+    limits = {}
+    if live_state is not None and live_state.get("limits"):
+        limits = live_state["limits"]
+    elif row.limits_json and row.limits_json != "{}":
+        try:
+            limits = json.loads(row.limits_json)
+        except Exception:
+            limits = {}
+
     return {
-        "provider_id": r.id,
-        "name": r.name,
-        "region": r.region,
-        "linked": r.token_hash is not None,
-        "online": live_info["online"] if live_info else False,
-        "paused": live_info["paused"] if live_info else r.paused,
-        "agent_version": live_info["agent_version"] if live_info else r.agent_version,
-        "active_job_id": live_info["active_job_id"] if live_info else None,
-        "benchmark_tps": benchmark_tps,
-        "hardware": hardware,
+        "id": row.id,
+        "provider_id": row.id,
+        "account_id": row.account_id,
+        "name": row.name,
+        "os_target": row.os_target,
+        "region": row.region,
+        "contact": row.contact,
+        "notes": row.notes,
+        "online": online,
+        "paused": paused,
+        "agent_version": agent_version,
+        "benchmark_tps": tps,
+        "active_jobs": active_jobs,
+        "last_heartbeat_at": row.last_heartbeat_at.isoformat() if row.last_heartbeat_at else None,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+        "hardware": hw,
         "limits": limits,
-        "last_heartbeat_at": r.last_heartbeat_at.isoformat() if r.last_heartbeat_at else None,
-        "created_at": r.created_at.isoformat() if r.created_at else None,
     }
 
 
 def _serialize_job(j: JobRecord) -> dict[str, Any]:
     return {
-        "job_id": j.id,
+        "id": j.id,
         "model": j.model,
         "status": j.status,
         "provider_id": j.provider_id,
         "attempts": j.attempts,
         "retries": j.retries,
+        "tokens": j.prompt_tokens + j.completion_tokens,
         "prompt_tokens": j.prompt_tokens,
         "completion_tokens": j.completion_tokens,
         "ttft_ms": j.ttft_ms,
-        "total_ms": j.total_ms,
         "tokens_per_sec": j.tokens_per_sec,
-        "billed_usd": j.billed_usd,
-        "estimated_cost_usd": j.estimated_cost_usd,
-        "failure_reason": j.failure_reason,
+        "duration_ms": j.total_ms,
         "created_at": j.created_at.isoformat() if j.created_at else None,
         "completed_at": j.completed_at.isoformat() if j.completed_at else None,
     }
@@ -159,34 +168,35 @@ async def list_providers(
 ) -> dict[str, Any]:
     coordinator = _get_coordinator(request)
     live = coordinator.get_live_states()
-    async with db.session_factory() as session:
-        rows = (await session.execute(select(ProviderRecord).order_by(ProviderRecord.created_at))).scalars().all()
 
-    items = [_serialize_provider(r, live.get(r.id)) for r in rows]
-    return {"providers": items}
+    async with db.session_factory() as session:
+        result = await session.execute(select(ProviderRecord).order_by(desc(ProviderRecord.created_at)))
+        rows = result.scalars().all()
+
+    return {"providers": [_serialize_provider(r, live.get(r.id)) for r in rows]}
 
 
 @router.get("/providers/{provider_id}")
-async def get_provider_detail(
+async def get_provider(
     provider_id: str,
     request: Request,
-    jobs_limit: int = 20,
     db: Database = Depends(get_db),
 ) -> dict[str, Any]:
     coordinator = _get_coordinator(request)
     live = coordinator.get_live_states()
+
     async with db.session_factory() as session:
         row = await session.get(ProviderRecord, provider_id)
         if row is None:
             raise HTTPException(status_code=404, detail="Provider not found")
-        job_rows = (
-            await session.execute(
-                select(JobRecord)
-                .where(JobRecord.provider_id == provider_id)
-                .order_by(desc(JobRecord.created_at))
-                .limit(min(max(1, jobs_limit), 100))
-            )
-        ).scalars().all()
+
+        job_result = await session.execute(
+            select(JobRecord)
+            .where(JobRecord.provider_id == provider_id)
+            .order_by(desc(JobRecord.created_at))
+            .limit(10)
+        )
+        job_rows = job_result.scalars().all()
 
     detail = _serialize_provider(row, live.get(row.id))
     detail["recent_jobs"] = [_serialize_job(j) for j in job_rows]
@@ -238,3 +248,56 @@ async def get_phase1_report(
     settings: BackendSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     return await build_phase1_report(db, settings)
+
+
+# Provider Account Approval Endpoints (when P2P_REQUIRE_PROVIDER_APPROVAL is enabled)
+@router.get("/accounts/pending")
+async def list_pending_accounts(
+    db: Database = Depends(get_db),
+) -> dict[str, Any]:
+    async with db.session_factory() as session:
+        res = await session.execute(
+            select(AccountRecord)
+            .where(AccountRecord.status == "pending")
+            .order_by(desc(AccountRecord.created_at))
+        )
+        accounts = res.scalars().all()
+    return {
+        "accounts": [
+            {
+                "id": a.id,
+                "email": a.email,
+                "status": a.status,
+                "created_at": a.created_at.isoformat() if a.created_at else None,
+            }
+            for a in accounts
+        ]
+    }
+
+
+@router.post("/accounts/{account_id}/approve")
+async def approve_account(
+    account_id: str,
+    db: Database = Depends(get_db),
+) -> dict[str, str]:
+    async with db.session_factory() as session:
+        account = await session.get(AccountRecord, account_id)
+        if account is None:
+            raise HTTPException(status_code=404, detail="Account not found")
+        account.status = "active"
+        await session.commit()
+    return {"status": "approved"}
+
+
+@router.post("/accounts/{account_id}/reject")
+async def reject_account(
+    account_id: str,
+    db: Database = Depends(get_db),
+) -> dict[str, str]:
+    async with db.session_factory() as session:
+        account = await session.get(AccountRecord, account_id)
+        if account is None:
+            raise HTTPException(status_code=404, detail="Account not found")
+        account.status = "rejected"
+        await session.commit()
+    return {"status": "rejected"}

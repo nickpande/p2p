@@ -1,7 +1,7 @@
 import React from "react";
 import { cn } from "../../lib/utils";
 
-type Variant = "default" | "primary" | "danger" | "ghost" | "outline";
+type Variant = "default" | "primary" | "secondary" | "danger" | "ghost" | "outline";
 type Size = "sm" | "md";
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -15,6 +15,7 @@ const base =
 
 const variants: Record<Variant, string> = {
   default: "bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-200 dark:hover:bg-zinc-700",
+  secondary: "bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-200 dark:hover:bg-zinc-700",
   primary: "bg-accent-600 text-white hover:bg-accent-700",
   danger: "bg-red-600 text-white hover:bg-red-700",
   ghost: "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800",

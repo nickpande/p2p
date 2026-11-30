@@ -2,15 +2,17 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from dataclasses import asdict
 import json
+from pathlib import Path
 import signal
 import sys
-from pathlib import Path
 
 import httpx
 
 from agent.src.benchmark import run_benchmark
 from agent.src.config import AgentConfig, load_config, save_config
+from agent.src.doctor import run_doctor
 from agent.src.hardware_detect import detect_hardware
 from agent.src.tunnel import AgentTunnel
 from shared.protocol import AGENT_PROTOCOL_VERSION, CapacityLimits, LinkRequest, LinkResponse
@@ -59,14 +61,40 @@ def cmd_link(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_doctor(args: argparse.Namespace) -> int:
+    server_url = args.server.rstrip("/") if args.server else None
+    report = run_doctor(server_url)
+
+    if args.json:
+        data = {
+            "os_name": report.os_name,
+            "arch": report.arch,
+            "all_passed": report.all_passed,
+            "checks": [asdict(c) for c in report.checks],
+            "recommended_models": report.recommended_models,
+        }
+        print(json.dumps(data, indent=2))
+        return 0 if report.all_passed else 1
+
+    print("\n--- P2P Agent System Doctor ---")
+    for c in report.checks:
+        mark = "✓" if c.passed else "✗"
+        status_text = "PASS" if c.passed else "FAIL"
+        print(f"[{mark}] {c.name:<25} : {c.details}")
+        if not c.passed and c.remedy:
+            print(f"    ↳ Action required: {c.remedy}")
+
+    print("\nSupported Model Tiers on this Machine:")
+    for m in report.recommended_models:
+        print(f"  • {m}")
+
+    print("--------------------------------")
+    return 0 if report.all_passed else 1
+
+
 def cmd_scan(args: argparse.Namespace) -> int:
-    agent_home = Path(args.home) if args.home else None
-    cfg = load_config(agent_home)
-    server = args.server.rstrip("/") if args.server else cfg.server_url
-    hw = detect_hardware(server)
+    hw = detect_hardware(args.server.rstrip("/") if args.server else None)
     hw.benchmark_tps = run_benchmark(hw)
-    cfg.hardware = hw
-    save_config(cfg, agent_home)
     print(hw.model_dump_json(indent=2))
     return 0
 
@@ -74,22 +102,28 @@ def cmd_scan(args: argparse.Namespace) -> int:
 def cmd_limits(args: argparse.Namespace) -> int:
     agent_home = Path(args.home) if args.home else None
     cfg = load_config(agent_home)
-    limits = cfg.limits.model_copy()
 
+    changed = False
+    new_limits = cfg.limits.model_copy()
     if args.cpu_pct is not None:
-        limits.cpu_pct = args.cpu_pct
+        new_limits.cpu_pct = args.cpu_pct
+        changed = True
     if args.gpu_pct is not None:
-        limits.gpu_pct = args.gpu_pct
+        new_limits.gpu_pct = args.gpu_pct
+        changed = True
     if args.vram_mb is not None:
-        limits.vram_mb = args.vram_mb
+        new_limits.vram_mb = args.vram_mb
+        changed = True
     if args.ram_mb is not None:
-        limits.ram_mb = args.ram_mb
+        new_limits.ram_mb = args.ram_mb
+        changed = True
     if args.bandwidth_mbps is not None:
-        limits.bandwidth_mbps = args.bandwidth_mbps
+        new_limits.bandwidth_mbps = args.bandwidth_mbps
+        changed = True
 
-    # Validate bounds via Pydantic
-    cfg.limits = CapacityLimits.model_validate(limits.model_dump())
-    save_config(cfg, agent_home)
+    if changed:
+        cfg.limits = new_limits
+        save_config(cfg, agent_home)
     print(cfg.limits.model_dump_json(indent=2))
     return 0
 
@@ -99,27 +133,22 @@ def cmd_pause(args: argparse.Namespace, paused: bool) -> int:
     cfg = load_config(agent_home)
     cfg.paused = paused
     save_config(cfg, agent_home)
-    print(json.dumps({"paused": cfg.paused, "provider_id": cfg.provider_id}))
+    print(json.dumps({"paused": paused, "provider_id": cfg.provider_id}))
     return 0
 
 
 def cmd_status(args: argparse.Namespace) -> int:
     agent_home = Path(args.home) if args.home else None
-    cfg: AgentConfig = load_config(agent_home)
-    print(
-        json.dumps(
-            {
-                "linked": cfg.is_linked,
-                "provider_id": cfg.provider_id,
-                "provider_name": cfg.provider_name,
-                "server_url": cfg.server_url,
-                "paused": cfg.paused,
-                "limits": cfg.limits.model_dump(),
-                "hardware": cfg.hardware.model_dump() if cfg.hardware else None,
-            },
-            indent=2,
-        )
-    )
+    cfg = load_config(agent_home)
+    data = {
+        "provider_id": cfg.provider_id,
+        "provider_name": cfg.provider_name,
+        "server_url": cfg.server_url,
+        "paused": cfg.paused,
+        "limits": cfg.limits.model_dump(),
+        "hardware": cfg.hardware.model_dump() if cfg.hardware else None,
+    }
+    print(json.dumps(data, indent=2))
     return 0
 
 
@@ -131,27 +160,38 @@ def cmd_run(args: argparse.Namespace) -> int:
         token_delay_s=args.token_delay,
     )
 
-    async def _runner() -> None:
-        loop = asyncio.get_running_loop()
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            try:
-                loop.add_signal_handler(sig, tunnel.stop)
-            except NotImplementedError:
-                pass
-        await tunnel.run_forever()
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
 
-    asyncio.run(_runner())
+    def _sig_handler() -> None:
+        tunnel.stop()
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, _sig_handler)
+        except (NotImplementedError, RuntimeError):
+            pass
+
+    try:
+        loop.run_until_complete(tunnel.run_forever())
+    finally:
+        loop.close()
     return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="p2p-agent", description="P2P AI Compute Provider Agent (Phase 1)")
-    parser.add_argument("--home", help="Override agent config directory (default ~/.p2p-ai-agent)")
+    parser = argparse.ArgumentParser(prog="p2p-agent", description="P2P AI Compute Platform Provider Agent")
+    parser.add_argument("--home", help="Custom agent configuration directory path")
+
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_link = sub.add_parser("link", help="Link this Agent using a one-time code")
     p_link.add_argument("--server", required=True, help="Platform base URL, e.g. http://127.0.0.1:8000")
     p_link.add_argument("--code", required=True, help="One-time linking code issued on the platform")
+
+    p_doc = sub.add_parser("doctor", help="Inspect system, memory, GPU, and connectivity requirements")
+    p_doc.add_argument("--server", help="Optional platform URL for connectivity check")
+    p_doc.add_argument("--json", action="store_true", help="Output doctor report as JSON")
 
     p_scan = sub.add_parser("scan", help="Auto-detect hardware and run short benchmark")
     p_scan.add_argument("--server", help="Optional platform URL for network speedtest")
@@ -180,6 +220,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "link":
         return cmd_link(args)
+    if args.command == "doctor":
+        return cmd_doctor(args)
     if args.command == "scan":
         return cmd_scan(args)
     if args.command == "limits":

@@ -1,19 +1,20 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import AsyncIterator
 
-import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-
-from pathlib import Path
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+import uvicorn
 
 from backend.api.admin import router as admin_router
 from backend.api.agent_routes import router as agent_router
+from backend.api.auth_routes import router as auth_router
 from backend.api.openai_compat import router as openai_router
+from backend.api.provider_routes import router as provider_router
 from backend.config import BackendSettings
 from backend.coordinator.engine import Coordinator
 from backend.db import Database
@@ -36,7 +37,7 @@ def create_app(settings: BackendSettings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="P2P AI Compute Platform — Phase 1",
-        version="0.1.0",
+        version="0.2.0",
         lifespan=lifespan,
     )
     if cfg.cors_origins:
@@ -44,8 +45,8 @@ def create_app(settings: BackendSettings | None = None) -> FastAPI:
             CORSMiddleware,
             allow_origins=cfg.cors_origins,
             allow_credentials=True,
-            allow_methods=["GET", "POST", "OPTIONS"],
-            allow_headers=["Authorization", "Content-Type", "X-Admin-Secret"],
+            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type", "X-Admin-Secret", "x-csrf-token"],
         )
     app.state.settings = cfg
     app.state.db = db
@@ -56,9 +57,28 @@ def create_app(settings: BackendSettings | None = None) -> FastAPI:
     async def healthz() -> dict[str, str]:
         return {"status": "ok", "phase": "1"}
 
+    # Installer serving endpoints
+    installers_dir = Path(__file__).resolve().parent.parent / "agent" / "installers"
+
+    @app.get("/install/linux.sh", response_class=PlainTextResponse)
+    async def get_linux_installer():
+        script = installers_dir / "install.sh"
+        if not script.exists():
+            raise HTTPException(status_code=404, detail="Linux installer not found")
+        return PlainTextResponse(script.read_text(encoding="utf-8"), media_type="text/x-shellscript")
+
+    @app.get("/install/windows.ps1", response_class=PlainTextResponse)
+    async def get_windows_installer():
+        script = installers_dir / "install.ps1"
+        if not script.exists():
+            raise HTTPException(status_code=404, detail="Windows installer not found")
+        return PlainTextResponse(script.read_text(encoding="utf-8"), media_type="text/plain")
+
     app.include_router(openai_router)
     app.include_router(agent_router)
     app.include_router(admin_router)
+    app.include_router(auth_router)
+    app.include_router(provider_router)
 
     # Serve built frontend if present (for single-container deployments like Render/Fly.io)
     dist_path = Path(__file__).resolve().parent.parent / "web" / "ops-console" / "dist"
