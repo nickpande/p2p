@@ -53,7 +53,7 @@ export function loadCredentials(): Credentials {
 
   return {
     baseUrl: effectiveUrl,
-    apiKey: localStorage.getItem(LS_KEY_KEY) ?? "",
+    apiKey: localStorage.getItem(LS_KEY_KEY) || "user-key-1",
     adminSecret: sessionStorage.getItem(SS_SECRET_KEY) ?? "",
   };
 }
