@@ -30,8 +30,20 @@ export function saveCredentials(creds: Credentials): void {
 }
 
 export function loadCredentials(): Credentials {
+  const defaultUrl =
+    typeof window !== "undefined" && window.location.origin.startsWith("http")
+      ? window.location.origin
+      : "http://127.0.0.1:8000";
+
+  const savedUrl = localStorage.getItem(LS_URL_KEY);
+  // If the saved URL is localhost/127.0.0.1 but we're running on a deployed host, default to the current host
+  const effectiveUrl =
+    savedUrl && !(savedUrl.includes("127.0.0.1") && defaultUrl !== "http://127.0.0.1:8000")
+      ? savedUrl
+      : defaultUrl;
+
   return {
-    baseUrl: localStorage.getItem(LS_URL_KEY) ?? "http://127.0.0.1:8000",
+    baseUrl: effectiveUrl,
     apiKey: localStorage.getItem(LS_KEY_KEY) ?? "",
     adminSecret: sessionStorage.getItem(SS_SECRET_KEY) ?? "",
   };
