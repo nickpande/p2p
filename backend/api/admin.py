@@ -103,23 +103,27 @@ def _serialize_provider(row: ProviderRecord, live_state: dict[str, Any] | None =
     tps = live_state.get("benchmark_tps", 0.0) if live_state is not None else 0.0
     active_jobs = 1 if (live_state and live_state.get("active_job_id")) else 0
 
-    hw = {}
+    hw = None
     if live_state is not None and live_state.get("hardware"):
         hw = live_state["hardware"]
-    elif row.hardware_json and row.hardware_json != "{}":
+    elif row.hardware_json and row.hardware_json != "{}" and row.hardware_json != "null":
         try:
-            hw = json.loads(row.hardware_json)
+            parsed = json.loads(row.hardware_json)
+            if parsed and isinstance(parsed, dict) and len(parsed) > 0:
+                hw = parsed
         except Exception:
-            hw = {}
+            hw = None
 
-    limits = {}
+    limits = None
     if live_state is not None and live_state.get("limits"):
         limits = live_state["limits"]
-    elif row.limits_json and row.limits_json != "{}":
+    elif row.limits_json and row.limits_json != "{}" and row.limits_json != "null":
         try:
-            limits = json.loads(row.limits_json)
+            parsed_limits = json.loads(row.limits_json)
+            if parsed_limits and isinstance(parsed_limits, dict) and len(parsed_limits) > 0:
+                limits = parsed_limits
         except Exception:
-            limits = {}
+            limits = None
 
     return {
         "id": row.id,

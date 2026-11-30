@@ -199,6 +199,8 @@ export function ProviderDrawer({ provider, onClose }: ProviderDrawerProps) {
 
   const p = detail ?? provider;
   const status = !p ? "offline" : p.paused ? "paused" : p.online ? "online" : "offline";
+  const hasHardware = Boolean(p?.hardware && Object.keys(p.hardware).length > 0 && p.hardware.cpu_model);
+  const hasLimits = Boolean(p?.limits && Object.keys(p.limits).length > 0 && typeof p.limits.cpu_pct === "number");
 
   return (
     <Drawer open={!!provider} onClose={onClose} title={p?.name ?? "Provider"}>
@@ -243,28 +245,28 @@ export function ProviderDrawer({ provider, onClose }: ProviderDrawerProps) {
           </Section>
 
           {/* Hardware */}
-          {p.hardware && (
+          {hasHardware && p.hardware && (
             <Section title="Hardware">
-              <Row label="CPU" value={`${p.hardware.cpu_model} (${p.hardware.cpu_cores} cores)`} />
-              <Row label="RAM total" value={fmtMb(p.hardware.ram_total_mb)} />
-              <Row label="RAM free" value={fmtMb(p.hardware.ram_free_mb)} />
+              <Row label="CPU" value={`${p.hardware.cpu_model ?? "—"} (${p.hardware.cpu_cores ?? "—"} cores)`} />
+              <Row label="RAM total" value={p.hardware.ram_total_mb ? fmtMb(p.hardware.ram_total_mb) : "—"} />
+              <Row label="RAM free" value={p.hardware.ram_free_mb ? fmtMb(p.hardware.ram_free_mb) : "—"} />
               {p.hardware.gpu_name && (
                 <>
                   <Row label="GPU" value={p.hardware.gpu_name} />
-                  <Row label="VRAM total" value={fmtMb(p.hardware.vram_total_mb)} />
-                  <Row label="VRAM free" value={fmtMb(p.hardware.vram_free_mb)} />
+                  <Row label="VRAM total" value={p.hardware.vram_total_mb ? fmtMb(p.hardware.vram_total_mb) : "—"} />
+                  <Row label="VRAM free" value={p.hardware.vram_free_mb ? fmtMb(p.hardware.vram_free_mb) : "—"} />
                 </>
               )}
-              <Row label="Disk free" value={`${p.hardware.disk_free_gb.toFixed(1)} GB`} />
-              <Row label="Upload" value={`${p.hardware.upload_mbps.toFixed(1)} Mbps`} />
-              <Row label="Download" value={`${p.hardware.download_mbps.toFixed(1)} Mbps`} />
+              <Row label="Disk free" value={typeof p.hardware.disk_free_gb === "number" ? `${p.hardware.disk_free_gb.toFixed(1)} GB` : "—"} />
+              <Row label="Upload" value={typeof p.hardware.upload_mbps === "number" ? `${p.hardware.upload_mbps.toFixed(1)} Mbps` : "—"} />
+              <Row label="Download" value={typeof p.hardware.download_mbps === "number" ? `${p.hardware.download_mbps.toFixed(1)} Mbps` : "—"} />
               <Row label="Latency" value={fmtMs(p.hardware.latency_ms)} />
-              <Row label="OS" value={`${p.hardware.os_name} (${p.hardware.arch})`} />
+              <Row label="OS" value={`${p.hardware.os_name ?? "—"} (${p.hardware.arch ?? "—"})`} />
             </Section>
           )}
 
           {/* Capacity limits */}
-          {p.limits && (
+          {hasLimits && p.limits && (
             <Section title="Capacity limits">
               <Row label="CPU" value={`${p.limits.cpu_pct}%`} />
               <Row label="RAM" value={fmtMb(p.limits.ram_mb)} />
