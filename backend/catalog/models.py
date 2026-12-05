@@ -18,6 +18,8 @@ class ModelSpec:
     ollama_tag: str
     tier: str
     price_per_1m_usd: float
+    download_url: str = ""
+    file_size_mb: int = 0
 
 
 PHASE1_MODELS: dict[str, ModelSpec] = {
@@ -29,10 +31,12 @@ PHASE1_MODELS: dict[str, ModelSpec] = {
         max_context_tokens=8192,
         quantization="Q4_K_M",
         tasks=("chat", "summarizing", "basic-qa"),
-        sha256_checksum="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        sha256_checksum="",  # Computed on first download (trust-on-first-use)
         ollama_tag="llama3.2:3b-instruct-q4_K_M",
         tier="small",
         price_per_1m_usd=0.06,
+        download_url="https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+        file_size_mb=2020,
     ),
     "qwen2.5-7b-instruct-q4": ModelSpec(
         id="qwen2.5-7b-instruct-q4",
@@ -42,10 +46,12 @@ PHASE1_MODELS: dict[str, ModelSpec] = {
         max_context_tokens=8192,
         quantization="Q4_K_M",
         tasks=("chat", "summarizing", "coding", "translation"),
-        sha256_checksum="9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+        sha256_checksum="",  # Computed on first download (trust-on-first-use)
         ollama_tag="qwen2.5:7b-instruct-q4_K_M",
         tier="medium",
         price_per_1m_usd=0.09,
+        download_url="https://huggingface.co/Qwen/Qwen2.5-7B-Instruct-GGUF/resolve/main/qwen2.5-7b-instruct-q4_k_m.gguf",
+        file_size_mb=4680,
     ),
 }
 

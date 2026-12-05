@@ -27,6 +27,8 @@ class AgentConfig(BaseModel):
     hardware: HardwareSpec | None = None
     vetted_models_dir: str = ""
     runner_image: str = "p2p-ai-runner:phase1"
+    runner_backend: str = "simulated"
+    container_engine: str = ""
 
     @property
     def is_linked(self) -> bool:
