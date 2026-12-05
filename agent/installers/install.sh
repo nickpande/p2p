@@ -5,8 +5,13 @@ set -euo pipefail
 INSTALL_DIR="${P2P_INSTALL_DIR:-$HOME/.local/share/p2p-ai-compute}"
 BIN_DIR="${P2P_BIN_DIR:-$HOME/.local/bin}"
 REPO_URL="${P2P_REPO_URL:-https://github.com/nickpande/p2p.git}"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+SCRIPT_SOURCE="${BASH_SOURCE[0]:-}"
+if [ -n "$SCRIPT_SOURCE" ] && [ -f "$SCRIPT_SOURCE" ]; then
+  SCRIPT_DIR="$(cd "$(dirname "$SCRIPT_SOURCE")" && pwd)"
+  PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+else
+  PROJECT_ROOT=""
+fi
 
 echo "[p2p-agent] Checking Python 3.11+..."
 if ! command -v python3 >/dev/null 2>&1; then
@@ -22,7 +27,7 @@ PY
 
 mkdir -p "$INSTALL_DIR" "$BIN_DIR"
 
-if [ -f "$PROJECT_ROOT/pyproject.toml" ]; then
+if [ -n "$PROJECT_ROOT" ] && [ -f "$PROJECT_ROOT/pyproject.toml" ]; then
   echo "[p2p-agent] Installing from local workspace: $PROJECT_ROOT"
   SRC_DIR="$PROJECT_ROOT"
 else
