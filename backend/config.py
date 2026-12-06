@@ -26,7 +26,7 @@ class BackendSettings(BaseSettings):
     min_agent_version: str = "0.1.0"
     heartbeat_interval_s: int = 3
     heartbeat_timeout_s: float = 10.0
-    stall_timeout_s: float = 30.0
+    stall_timeout_s: float = 90.0
     queue_wait_timeout_s: float = 20.0
     max_job_attempts: int = 3
 
