@@ -508,8 +508,9 @@ class SandboxedModelRunner:
 
         ttft_ms = 0.0
         emitted = 0
-        spinner_chars = set("|/-\\\b\r ")
-        loading_banner_seen = False
+        is_container_or_cli = len(cmd) > 0 and ("llama" in cmd[0] or cmd[0] in ("docker", "podman"))
+        started_response = not is_container_or_cli
+        buffer = ""
         try:
             while True:
                 if cancel_event.is_set():
@@ -520,17 +521,38 @@ class SandboxedModelRunner:
                 if not chunk:
                     break
                 text = chunk.decode("utf-8", errors="replace")
-                if emitted == 0:
-                    cleaned = text.replace("Loading model...", "")
-                    if "Loading model..." in text:
-                        loading_banner_seen = True
-                    if not cleaned or set(cleaned) <= spinner_chars:
+
+                if not started_response:
+                    buffer += text
+                    marker = "ASSISTANT:"
+                    idx = buffer.find(marker)
+                    if idx == -1:
+                        # Keep only tail in case marker spans chunks
+                        if len(buffer) > 256:
+                            buffer = buffer[-64:]
                         continue
-                    if loading_banner_seen:
-                        cleaned = cleaned.lstrip("|/-\\\b\r ")
-                        if not cleaned:
-                            continue
-                        text = cleaned
+                    text = buffer[idx + len(marker) :].lstrip(" ")
+                    buffer = ""
+                    started_response = True
+                    if not text:
+                        continue
+
+                # Stop/strip trailing llama-cli stats & exit prompt
+                for end_marker in ("[ Prompt:", "\n> Exiting", "> Exiting..."):
+                    end_idx = text.find(end_marker)
+                    if end_idx != -1:
+                        text = text[:end_idx].rstrip()
+                        if text:
+                            if emitted == 0:
+                                ttft_ms = (time.perf_counter() - t_start) * 1000.0
+                            emitted += max(1, len(text.split()))
+                            yield text
+                        text = ""
+                        break
+
+                if not text:
+                    continue
+
                 if emitted == 0:
                     ttft_ms = (time.perf_counter() - t_start) * 1000.0
                 emitted += max(1, len(text.split()))
