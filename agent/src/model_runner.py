@@ -271,8 +271,8 @@ def build_docker_sandbox_command(
     if limits.gpu_pct > 0 and limits.vram_mb > 0:
         if engine == "docker":
             cmd.extend(["--gpus", "all"])
-        else:
-            # Podman GPU support via CDI
+        elif Path("/etc/cdi/nvidia.yaml").exists() or Path("/var/run/cdi/nvidia.yaml").exists():
+            # Podman GPU support via CDI (only when NVIDIA CDI is configured)
             cmd.extend(["--device", "nvidia.com/gpu=all"])
 
     cmd.extend(
