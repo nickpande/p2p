@@ -280,6 +280,8 @@ def build_docker_sandbox_command(
             runner_image,
             "--model",
             f"/models/{model_file_name}",
+            "--ctx-size",
+            "2048",
             "--n-predict",
             str(max_tokens),
             "--prompt",
