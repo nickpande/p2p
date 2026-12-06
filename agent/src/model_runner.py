@@ -166,7 +166,7 @@ def pull_or_build_runner_image(engine: str, image_tag: str = "p2p-ai-runner:phas
     Returns True on success.
     """
     # First try to pull the base image directly
-    base_image = "ghcr.io/ggerganov/llama.cpp:light"
+    base_image = "ghcr.io/ggml-org/llama.cpp:light"
     print(f"\n🐳 Pulling runner image ({engine})...")
     print(f"   Base: {base_image}")
 

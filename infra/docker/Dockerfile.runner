@@ -1,4 +1,4 @@
-FROM ghcr.io/ggerganov/llama.cpp:light
+FROM ghcr.io/ggml-org/llama.cpp:light
 
 # Sandboxed runner container used by ModelRunner in docker mode:
 # Launched with --network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges
