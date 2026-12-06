@@ -508,6 +508,8 @@ class SandboxedModelRunner:
 
         ttft_ms = 0.0
         emitted = 0
+        spinner_chars = set("|/-\\\b\r ")
+        loading_banner_seen = False
         try:
             while True:
                 if cancel_event.is_set():
@@ -518,6 +520,17 @@ class SandboxedModelRunner:
                 if not chunk:
                     break
                 text = chunk.decode("utf-8", errors="replace")
+                if emitted == 0:
+                    cleaned = text.replace("Loading model...", "")
+                    if "Loading model..." in text:
+                        loading_banner_seen = True
+                    if not cleaned or set(cleaned) <= spinner_chars:
+                        continue
+                    if loading_banner_seen:
+                        cleaned = cleaned.lstrip("|/-\\\b\r ")
+                        if not cleaned:
+                            continue
+                        text = cleaned
                 if emitted == 0:
                     ttft_ms = (time.perf_counter() - t_start) * 1000.0
                 emitted += max(1, len(text.split()))
