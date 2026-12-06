@@ -259,13 +259,14 @@ def build_docker_sandbox_command(
     if engine == "docker":
         cmd.append("--security-opt=no-new-privileges")
 
+    mount_opts = "ro,Z" if engine == "podman" else "ro"
     cmd.extend([
         f"--cpus={cpu_quota}",
         f"--memory={mem_mb}m",
         "--tmpfs",
         "/tmp:rw,noexec,nosuid,size=64m",
         "-v",
-        f"{vetted_models_dir.resolve()}:/models:ro",
+        f"{vetted_models_dir.resolve()}:/models:{mount_opts}",
     ])
     if limits.gpu_pct > 0 and limits.vram_mb > 0:
         if engine == "docker":
