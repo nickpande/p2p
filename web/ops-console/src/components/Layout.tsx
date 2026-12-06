@@ -44,7 +44,7 @@ export function Layout({ role, page, onNavigate, onSwitchRole, children }: Layou
 
   const providerNav = [
     { id: "devices", label: "My Devices", Icon: Laptop },
-    { id: "playground", label: "Playground", Icon: Terminal },
+    { id: "playground", label: "Playground", Icon: MessageSquare },
     { id: "settings", label: "Settings", Icon: Settings },
   ];
 
