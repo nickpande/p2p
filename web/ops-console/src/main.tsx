@@ -71,6 +71,10 @@ function App() {
         </p>
       </div>
     );
+  } else if (providerPage === "playground") {
+    providerContent = <PlaygroundPage />;
+  } else if (providerPage === "settings") {
+    providerContent = <SettingsPage />;
   } else if (providerPage === "add-device") {
     providerContent = (
       <AddDeviceWizard

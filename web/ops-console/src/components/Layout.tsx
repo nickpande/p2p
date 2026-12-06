@@ -44,6 +44,8 @@ export function Layout({ role, page, onNavigate, onSwitchRole, children }: Layou
 
   const providerNav = [
     { id: "devices", label: "My Devices", Icon: Laptop },
+    { id: "playground", label: "Playground", Icon: Terminal },
+    { id: "settings", label: "Settings", Icon: Settings },
   ];
 
   async function handleLogout() {
@@ -121,12 +123,16 @@ export function Layout({ role, page, onNavigate, onSwitchRole, children }: Layou
           )}
 
           <div className="flex items-center justify-between gap-1 pt-1">
-            <button
-              onClick={() => onSwitchRole(role === "admin" ? "provider" : "admin")}
-              className="flex-1 text-left px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
-            >
-              Switch to {role === "admin" ? "Provider Portal" : "Admin Console"} →
-            </button>
+            {user?.role === "operator" ? (
+              <button
+                onClick={() => onSwitchRole(role === "admin" ? "provider" : "admin")}
+                className="flex-1 text-left px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
+              >
+                Switch to {role === "admin" ? "Provider Portal" : "Admin Console"} →
+              </button>
+            ) : (
+              <span className="text-[11px] text-zinc-400 px-2">Provider Portal</span>
+            )}
 
             <button
               onClick={toggle}
