@@ -120,10 +120,10 @@ export function Layout({ role, page, onNavigate, onSwitchRole, children }: Layou
             </div>
           )}
 
-          <div className="flex items-center justify-between pt-1">
+          <div className="flex items-center justify-between gap-1 pt-1">
             <button
               onClick={() => onSwitchRole(role === "admin" ? "provider" : "admin")}
-              className="text-[11px] font-medium text-accent-600 hover:text-accent-500 underline"
+              className="flex-1 text-left px-2.5 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
             >
               Switch to {role === "admin" ? "Provider Portal" : "Admin Console"} →
             </button>
