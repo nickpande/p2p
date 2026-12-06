@@ -367,10 +367,10 @@ async def create_device(
     base_dir = Path(__file__).resolve().parent.parent.parent
     if body.os == "windows":
         sha = _compute_script_sha256(base_dir / "agent" / "installers" / "install.ps1")
-        cmd = f"irm {server_url}/install/windows.ps1 | iex; p2p-agent link --server {server_url} --code {one_time_code}"
+        cmd = f"irm {server_url}/install/windows.ps1 | iex; p2p-agent setup; p2p-agent link --server {server_url} --code {one_time_code}; p2p-agent run"
     else:
         sha = _compute_script_sha256(base_dir / "agent" / "installers" / "install.sh")
-        cmd = f"bash <(curl -sSf {server_url}/install/linux.sh) && p2p-agent link --server {server_url} --code {one_time_code}"
+        cmd = f"bash <(curl -sSf {server_url}/install/linux.sh) && p2p-agent setup && p2p-agent link --server {server_url} --code {one_time_code} && p2p-agent run"
 
     return DeviceCreateResponse(
         id=provider_id,
@@ -518,10 +518,10 @@ async def regenerate_link_code(
     os_target = p.os_target or "linux"
     if os_target == "windows":
         sha = _compute_script_sha256(base_dir / "agent" / "installers" / "install.ps1")
-        cmd = f"irm {server_url}/install/windows.ps1 | iex; p2p-agent link --server {server_url} --code {one_time_code}"
+        cmd = f"irm {server_url}/install/windows.ps1 | iex; p2p-agent setup; p2p-agent link --server {server_url} --code {one_time_code}; p2p-agent run"
     else:
         sha = _compute_script_sha256(base_dir / "agent" / "installers" / "install.sh")
-        cmd = f"bash <(curl -sSf {server_url}/install/linux.sh) && p2p-agent link --server {server_url} --code {one_time_code}"
+        cmd = f"bash <(curl -sSf {server_url}/install/linux.sh) && p2p-agent setup && p2p-agent link --server {server_url} --code {one_time_code} && p2p-agent run"
 
     return LinkCodeRegenerateResponse(
         one_time_code=one_time_code,

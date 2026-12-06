@@ -512,6 +512,8 @@ class SandboxedModelRunner:
         emitted = 0
         is_container_or_cli = len(cmd) > 0 and ("llama" in cmd[0] or cmd[0] in ("docker", "podman"))
         started_response = not is_container_or_cli
+        expected_markers = sum(1 for m in job.messages if m.role == "assistant") + 1
+        seen_markers = 0
         buffer = ""
         try:
             while True:
@@ -527,13 +529,17 @@ class SandboxedModelRunner:
                 if not started_response:
                     buffer += text
                     marker = "ASSISTANT:"
-                    idx = buffer.find(marker)
-                    if idx == -1:
-                        # Keep only tail in case marker spans chunks
+                    while seen_markers < expected_markers:
+                        idx = buffer.find(marker)
+                        if idx == -1:
+                            break
+                        seen_markers += 1
+                        buffer = buffer[idx + len(marker) :]
+                    if seen_markers < expected_markers:
                         if len(buffer) > 256:
                             buffer = buffer[-64:]
                         continue
-                    text = buffer[idx + len(marker) :].lstrip(" ")
+                    text = buffer.lstrip(" ")
                     buffer = ""
                     started_response = True
                     if not text:

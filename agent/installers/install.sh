@@ -36,7 +36,13 @@ else
     echo "Error: P2P_REPO_URL must be set when running outside the repository." >&2
     exit 1
   fi
-  git clone --depth 1 "$REPO_URL" "$INSTALL_DIR/repo"
+  if [ -d "$INSTALL_DIR/repo/.git" ]; then
+    echo "[p2p-agent] Updating existing repo in $INSTALL_DIR/repo"
+    git -C "$INSTALL_DIR/repo" pull --ff-only
+  else
+    rm -rf "$INSTALL_DIR/repo"
+    git clone --depth 1 "$REPO_URL" "$INSTALL_DIR/repo"
+  fi
   SRC_DIR="$INSTALL_DIR/repo"
 fi
 
