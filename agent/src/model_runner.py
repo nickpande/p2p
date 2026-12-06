@@ -546,7 +546,7 @@ class SandboxedModelRunner:
                         continue
 
                 # Stop/strip trailing llama-cli stats & exit prompt
-                for end_marker in ("[ Prompt:", "\n> Exiting", "> Exiting..."):
+                for end_marker in ("[ Prompt:", "\n> Exiting", "> Exiting...", "Exiting..."):
                     end_idx = text.find(end_marker)
                     if end_idx != -1:
                         text = text[:end_idx].rstrip()

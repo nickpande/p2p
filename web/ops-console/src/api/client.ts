@@ -221,9 +221,22 @@ export interface LinkCodeResponse {
 export interface UserAccount {
   id: string;
   email: string;
+  role: "provider" | "operator";
   status: "active" | "pending" | "rejected";
   created_at: string;
   csrf_token: string;
+}
+
+export interface ApiKeyItem {
+  id: string;
+  name: string;
+  key_prefix: string;
+  last_used_at: string | null;
+  created_at: string;
+}
+
+export interface ApiKeyCreateResponse extends ApiKeyItem {
+  raw_key: string;
 }
 
 export interface DeviceListItem {
@@ -327,7 +340,6 @@ function buildClient(creds: Credentials) {
     opts: { admin?: boolean; user?: boolean; body?: unknown; csrf?: boolean } = {}
   ): Promise<T> {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (opts.admin) headers["X-Admin-Secret"] = creds.adminSecret;
     if (opts.user) headers["Authorization"] = `Bearer ${creds.apiKey}`;
     if (opts.csrf) {
       const token = loadCsrfToken();
@@ -441,6 +453,11 @@ function buildClient(creds: Credentials) {
       if (res.csrf_token) saveCsrfToken(res.csrf_token);
       return res;
     },
+    listApiKeys: () => req<ApiKeyItem[]>("GET", "/api/v1/auth/api-keys"),
+    createApiKey: (name: string) =>
+      req<ApiKeyCreateResponse>("POST", "/api/v1/auth/api-keys", { body: { name }, csrf: true }),
+    revokeApiKey: (id: string) =>
+      req<{ status: string }>("DELETE", `/api/v1/auth/api-keys/${id}`, { csrf: true }),
 
     // Provider Device Routes
     getOnboardingContent: (os: string) =>

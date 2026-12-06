@@ -22,11 +22,13 @@ class AccountRecord(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    role: Mapped[str] = mapped_column(String(32), default="provider", nullable=False)  # "provider", "operator"
     status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)  # "active", "pending", "rejected"
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
     devices: Mapped[list[ProviderRecord]] = relationship("ProviderRecord", back_populates="account")
     sessions: Mapped[list[SessionRecord]] = relationship("SessionRecord", back_populates="account", cascade="all, delete-orphan")
+    api_keys: Mapped[list[ApiKeyRecord]] = relationship("ApiKeyRecord", back_populates="account", cascade="all, delete-orphan")
 
 
 class SessionRecord(Base):
@@ -39,6 +41,21 @@ class SessionRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
     account: Mapped[AccountRecord] = relationship("AccountRecord", back_populates="sessions")
+
+
+class ApiKeyRecord(Base):
+    __tablename__ = "api_keys"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    account_id: Mapped[str] = mapped_column(String(64), ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    key_prefix: Mapped[str] = mapped_column(String(16), nullable=False)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+    account: Mapped[AccountRecord] = relationship("AccountRecord", back_populates="api_keys")
 
 
 class ProviderRecord(Base):

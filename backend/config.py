@@ -16,6 +16,7 @@ class BackendSettings(BaseSettings):
     public_base_url: str = ""
 
     # Self-onboarding & device protections
+    operator_emails_csv: str = ""
     require_provider_approval: bool = False
     max_devices_per_account: int = 3
     max_active_link_codes_per_account: int = 3
@@ -42,3 +43,7 @@ class BackendSettings(BaseSettings):
     @property
     def cors_origins(self) -> list[str]:
         return [o.strip() for o in self.cors_origins_csv.split(",") if o.strip()]
+
+    @property
+    def operator_emails(self) -> set[str]:
+        return {e.strip().lower() for e in self.operator_emails_csv.split(",") if e.strip()}

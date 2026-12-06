@@ -49,7 +49,7 @@ function makeCtx(overrides: Partial<ApiClient> = {}) {
   return {
     creds: stubCreds,
     connected: true as boolean | null,
-    user: { id: "acc_1", email: "test@example.com", status: "active" as const, created_at: "", csrf_token: "csrf" },
+    user: { id: "acc_1", email: "test@example.com", role: "provider" as const, status: "active" as const, created_at: "", csrf_token: "csrf" },
     userLoading: false,
     setUser: vi.fn(),
     refreshUser: vi.fn().mockResolvedValue(undefined),

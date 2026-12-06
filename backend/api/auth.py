@@ -14,7 +14,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import delete, select
 
 from backend.config import BackendSettings
-from backend.db import AccountRecord, Database, ProviderRecord, SessionRecord
+from backend.db import AccountRecord, ApiKeyRecord, Database, ProviderRecord, SessionRecord
 
 
 SESSION_COOKIE_NAME = "p2p_session"
@@ -73,19 +73,57 @@ def get_db(request: Request) -> Database:
 
 
 async def require_admin(
+    request: Request,
     x_admin_secret: Annotated[str | None, Header()] = None,
     settings: BackendSettings = Depends(get_settings),
+    db: Database = Depends(get_db),
 ) -> None:
-    if not x_admin_secret or not secrets.compare_digest(x_admin_secret, settings.admin_secret):
+    if x_admin_secret and secrets.compare_digest(x_admin_secret, settings.admin_secret):
+        return
+    if x_admin_secret:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or missing admin secret",
+            detail="Invalid credentials",
         )
+    # Otherwise check operator session cookie
+    session_id = request.cookies.get(SESSION_COOKIE_NAME)
+    if not session_id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Your session expired. Log in again.",
+        )
+    async with db.session_factory() as session:
+        result = await session.execute(
+            select(SessionRecord, AccountRecord)
+            .join(AccountRecord, SessionRecord.account_id == AccountRecord.id)
+            .where(SessionRecord.id == session_id)
+        )
+        row = result.first()
+        if row is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Your session expired. Log in again.",
+            )
+        sess_rec, acc_rec = row
+        exp = sess_rec.expires_at
+        if exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        if exp < datetime.now(timezone.utc):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Your session expired. Log in again.",
+            )
+        if acc_rec.role != "operator":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This area is for operators.",
+            )
 
 
 async def require_user_api_key(
     authorization: Annotated[str | None, Header()] = None,
     settings: BackendSettings = Depends(get_settings),
+    db: Database = Depends(get_db),
 ) -> str:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(
@@ -93,11 +131,25 @@ async def require_user_api_key(
             detail="Missing Bearer API key",
         )
     token = authorization.split(" ", 1)[1].strip()
-    if token not in settings.api_keys:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid API key",
+    if token in settings.api_keys:
+        return token
+
+    key_digest = hash_token(token)
+    async with db.session_factory() as session:
+        result = await session.execute(
+            select(ApiKeyRecord).where(
+                ApiKeyRecord.key_hash == key_digest,
+                ApiKeyRecord.revoked_at.is_(None),
+            )
         )
+        rec = result.scalar_one_or_none()
+        if rec is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid API key",
+            )
+        rec.last_used_at = datetime.now(timezone.utc)
+        await session.commit()
     return token
 
 

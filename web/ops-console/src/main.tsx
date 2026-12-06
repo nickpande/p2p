@@ -84,24 +84,32 @@ function App() {
     );
   }
 
-  // If in provider mode without user session, render standalone auth without shell
-  if (role === "provider" && !user && !userLoading) {
+  // If not logged in, render unified auth screen
+  if (!user && !userLoading) {
     return (
       <ProviderAuthPage
-        onSuccess={() => setProviderPage("devices")}
+        onSuccess={() => {
+          setProviderPage("devices");
+        }}
         onGoToOps={() => setRole("admin")}
       />
     );
   }
 
+  const effectiveRole: "admin" | "provider" =
+    user?.role === "operator" ? role : "provider";
+
   return (
     <Layout
-      role={role}
-      page={role === "admin" ? adminPage : providerPage}
-      onNavigate={(p) => (role === "admin" ? setAdminPage(p) : setProviderPage(p))}
-      onSwitchRole={(r) => setRole(r)}
+      role={effectiveRole}
+      page={effectiveRole === "admin" ? adminPage : providerPage}
+      onNavigate={(p) => (effectiveRole === "admin" ? setAdminPage(p) : setProviderPage(p))}
+      onSwitchRole={(r) => {
+        if (r === "admin" && user?.role !== "operator") return;
+        setRole(r);
+      }}
     >
-      {role === "admin" ? adminContent[adminPage] : providerContent}
+      {effectiveRole === "admin" ? adminContent[adminPage] : providerContent}
     </Layout>
   );
 }
